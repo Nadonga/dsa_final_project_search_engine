@@ -1,4 +1,9 @@
 from pathlib import Path
+import tkinter as tk
+
+from autocomplete import AutocompleteTrie
+from gui import SearchEngineGUI
+from inverted_index import InvertedIndex
 from tokenizer import tokenize
 
 
@@ -21,7 +26,20 @@ if __name__ == "__main__":
     docs_path = base_dir / "dataset" / "docs"
 
     docs = load_documents(docs_path)
-    print(f"Loaded {len(docs)} documents.")
 
-    for filename, tokens in list(docs.items())[:3]:
-        print(f"- {filename}: {len(tokens)} tokens | sample: {tokens[:8]}")
+    index = InvertedIndex()
+    index.build(docs)
+
+    vocabulary = index.vocabulary()
+    trie = AutocompleteTrie()
+    trie.build(vocabulary)
+
+    root = tk.Tk()
+    SearchEngineGUI(
+        root=root,
+        docs_dir=docs_path,
+        index=index,
+        trie=trie,
+        vocabulary=vocabulary,
+    )
+    root.mainloop()
