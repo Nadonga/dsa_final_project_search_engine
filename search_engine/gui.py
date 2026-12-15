@@ -10,6 +10,13 @@ from inverted_index import InvertedIndex
 from ranker import rank_documents
 from tokenizer import tokenize
 
+# ---------- images (put logo.png and banner.png in the same folder as this file) ----------
+ASSETS_DIR = Path(__file__).resolve().parent
+LOGO_PATH = ASSETS_DIR / "logo.png"
+BANNER_PATH = ASSETS_DIR / "banner.png"
+LOGO_HEIGHT = 72        # target logo height in pixels
+HEADER_HEIGHT = 130     # height of the banner area in pixels
+
 # ---------- design tokens ----------
 FONT = "Segoe UI"
 BG = "#f3f5f9"
@@ -48,11 +55,24 @@ class SearchEngineGUI:
 
         self._dym_target_word: str | None = None
         self._last_query = ""
+        self._logo_img = None
+        self._banner_raw = None
+        self._banner_img = None
+        self._header_job = None
 
         self.root.title("DSA Search Engine")
         self.root.geometry("980x700")
         self.root.minsize(780, 560)
         self.root.configure(bg=BG)
+        # 1. Title bar icon (logo.png)
+        self._icon_img = None
+        icon_path = Path(__file__).resolve().parent / "logo.png"
+        if icon_path.exists():
+            try:
+                self._icon_img = tk.PhotoImage(file=str(icon_path))
+                self.root.iconphoto(True, self._icon_img)
+            except tk.TclError:
+                pass
 
         self._setup_style()
         self._build_widgets()
@@ -118,18 +138,7 @@ class SearchEngineGUI:
         return tk.Frame(parent, bg=CARD, highlightbackground=BORDER, highlightthickness=1)
 
     def _build_widgets(self) -> None:
-        # ----- header banner -----
-        header = tk.Frame(self.root, bg=NAVY)
-        header.pack(fill=tk.X)
-        tk.Label(
-            header, text="DSA Search Engine", bg=NAVY, fg="white",
-            font=(FONT, 18, "bold"), anchor="w",
-        ).pack(fill=tk.X, padx=22, pady=(14, 0))
-        tk.Label(
-            header,
-            text=f"Search {len(self.index.doc_lengths)} documents with autocomplete, autocorrect, and ranked results",
-            bg=NAVY, fg="#94a3b8", font=(FONT, 10), anchor="w",
-        ).pack(fill=tk.X, padx=22, pady=(0, 14))
+        self._build_header()
 
         # ----- footer (packed before body so it stays at the bottom) -----
         footer = tk.Frame(self.root, bg=BG)
@@ -259,6 +268,79 @@ class SearchEngineGUI:
         self.preview_text.configure(yscrollcommand=prev_scroll.set)
         self.preview_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         prev_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+
+    # ------------------------------------------------------------------
+    # Header: banner image + logo + title (standard tkinter PhotoImage)
+    # ------------------------------------------------------------------
+    def _build_header(self) -> None:
+        self.header = tk.Canvas(self.root, height=HEADER_HEIGHT, bg=NAVY, highlightthickness=0)
+        self.header.pack(fill=tk.X)
+        self._logo_img = self._load_logo()
+        self._load_banner()
+        self.header.bind("<Configure>", self._schedule_header_redraw)
+
+    def _fit_photo(self, photo: tk.PhotoImage, target_h: int) -> tk.PhotoImage:
+        h = photo.height()
+        if h <= 0 or target_h <= 0:
+            return photo
+        if h > target_h:
+            factor = max(1, round(h / target_h))
+            return photo.subsample(factor, factor)
+        if h < target_h:
+            factor = max(1, round(target_h / h))
+            return photo.zoom(factor, factor)
+        return photo
+
+    def _load_logo(self) -> tk.PhotoImage | None:
+        if not LOGO_PATH.exists():
+            return None
+        try:
+            photo = tk.PhotoImage(file=str(LOGO_PATH))
+            return self._fit_photo(photo, LOGO_HEIGHT)
+        except tk.TclError:
+            return None
+
+    def _load_banner(self) -> None:
+        if not BANNER_PATH.exists():
+            return
+        try:
+            self._banner_raw = tk.PhotoImage(file=str(BANNER_PATH))
+            self._banner_img = self._fit_photo(self._banner_raw, HEADER_HEIGHT)
+        except tk.TclError:
+            self._banner_raw = None
+            self._banner_img = None
+
+    def _schedule_header_redraw(self, _event: tk.Event) -> None:
+        if self._header_job is not None:
+            self.root.after_cancel(self._header_job)
+        self._header_job = self.root.after(60, self._redraw_header)
+
+    def _redraw_header(self) -> None:
+        self._header_job = None
+        width = self.header.winfo_width()
+        if width <= 1:
+            return
+
+        self.header.delete("all")
+        self.header.create_rectangle(0, 0, width, HEADER_HEIGHT, fill=NAVY, outline="")
+
+        if self._banner_img is not None:
+            self.header.create_image(0, 0, image=self._banner_img, anchor="nw")
+
+        x = 22
+        mid = HEADER_HEIGHT // 2
+        if self._logo_img is not None:
+            self.header.create_image(x, mid, image=self._logo_img, anchor="w")
+            x += self._logo_img.width() + 16
+
+        self.header.create_text(
+            x, mid - 14, text="DSA Search Engine", fill="white", font=(FONT, 20, "bold"), anchor="w"
+        )
+        self.header.create_text(
+            x, mid + 18,
+            text=f"Search {len(self.index.doc_lengths)} documents with autocomplete, autocorrect, and ranked results",
+            fill="#cbd5e1", font=(FONT, 10), anchor="w",
+        )
 
     # ------------------------------------------------------------------
     # Autocomplete dropdown
