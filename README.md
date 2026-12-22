@@ -54,7 +54,11 @@ python autocorrect.py
 ## Group Members
 
 Indexing & Ranking Lead - Manalo, Eugene John G.
+
 Autocomplete - Apale, Michael Sam C.
+
 Autocorrect Lead - Babaran, Doluel
+
 GUI Developer - Nadonga, Yael Francis
+
 Documentation & Testing Lead - Lucban, Angela
